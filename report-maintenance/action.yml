@@ -1,0 +1,68 @@
+name: Wartungsmeldung an Boldspace
+description: >-
+  Meldet nach einem erfolgreichen Production-Deploy an den Wartungs-Eingang von
+  Boldspace, welche Komponenten aktualisiert wurden, und schreibt den Stand
+  (CMS/Framework, PHP) ins Inventar. Best effort — der Deploy scheitert hieran nie.
+
+# Einbau im aufrufenden Repository, als LETZTER Schritt des Deploy-Jobs:
+#
+#   - name: Wartungsmeldung an Boldspace
+#     if: >-
+#       steps.env.outputs.target == 'prod' &&
+#       github.event.inputs.dry_run != 'true' &&
+#       steps.health.outputs.healthy == 'true' &&
+#       vars.BOLDSPACE_URL != ''
+#     continue-on-error: true
+#     uses: bold-and-bright/public-gh-workflows/report-maintenance@main
+#     with:
+#       boldspace-url: ${{ vars.BOLDSPACE_URL }}
+#       worker-token: ${{ secrets.BOLDSPACE_WORKER_TOKEN }}
+#       public-url: ${{ vars.PROD_PUBLIC_URL }}
+#       version: ${{ steps.version.outputs.version }}
+#       subject: "Ihrer Website"
+#
+# Voraussetzung: das Repository ist mit `fetch-depth: 0` ausgecheckt — ohne
+# Historie und Tags gibt es keinen Vergleichsstand.
+#
+# `vars.BOLDSPACE_URL != ''` in der Bedingung ist Absicht: solange die Adresse
+# nicht gesetzt ist, laeuft der Schritt gar nicht. Ein Deploy aendert sich
+# damit erst, wenn die Einrichtung wirklich fertig ist.
+
+inputs:
+  boldspace-url:
+    description: "Adresse der Boldspace-Instanz des Mandanten, z. B. https://app.boldbright.com. Sie entscheidet ueber den Mandanten (Hostname), also keine Testumgebung eintragen."
+    required: true
+  worker-token:
+    description: "Worker-Token aus einem Secret. Erzeugen mit `php backend/bin/tenant.php worker-token --slug=<mandant> --name=<name>` — der Token wird genau einmal ausgegeben."
+    required: true
+  public-url:
+    description: "Live-Adresse des Projekts. Dient der Projektzuordnung, wenn das Repository in Boldspace nicht hinterlegt ist, und liefert die PHP-Version des Servers (X-Powered-By)."
+    required: false
+    default: ""
+  version:
+    description: "Deployte Version, z. B. v1.4.0. Leer = `git describe --tags --always`. Sie steckt in `source_ref`, damit ein Re-Deploy derselben Version kein zweites Ereignis anlegt."
+    required: false
+    default: ""
+  subject:
+    description: "Wie der Kunde das Projekt nennt, im Genitiv — steht so in der Zusammenfassung: \"die technischen Bausteine <subject>\". Beispiele: \"Ihrer Website\", \"Ihrer App\", \"des Backends Ihrer App\"."
+    required: false
+    default: "Ihrer Website"
+  label:
+    description: "Kurzes Kennzeichen vor dem Titel, wenn mehrere Repositories in dasselbe Boldspace-Projekt melden (\"App\", \"Backend\"). Leer lassen, wenn das Projekt nur ein Repository hat."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: An Boldspace melden
+      shell: bash
+      env:
+        BOLDSPACE_URL: ${{ inputs.boldspace-url }}
+        BOLDSPACE_WORKER_TOKEN: ${{ inputs.worker-token }}
+        PUBLIC_URL: ${{ inputs.public-url }}
+        DEPLOY_VERSION: ${{ inputs.version }}
+        SUBJECT: ${{ inputs.subject }}
+        LABEL: ${{ inputs.label }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: bash "$GITHUB_ACTION_PATH/report-maintenance.sh"

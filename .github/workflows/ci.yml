@@ -1,0 +1,67 @@
+name: CI
+
+# Was hier geprueft wird — und warum genau das.
+#
+# Dieses Repository enthaelt nur Dinge, die ANDERE Repositories aufrufen. Ein
+# Fehler hier faellt deshalb nicht hier auf, sondern mitten im Deploy eines
+# Kundenprojekts. Darum:
+#
+#   1. Jede Workflow- und Action-Datei muss gueltiges YAML sein. Ein Tippfehler
+#      in einer `uses:`-Datei laesst den aufrufenden Lauf sofort scheitern, und
+#      die Fehlermeldung zeigt dann auf das fremde Repo.
+#   2. Die Wartungsmeldung hat einen echten Test: ihr Titel geht bei
+#      eingeschaltetem Auto-Publish unveraendert an Kund:innen.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruefen:
+    name: Pruefen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: YAML laedt
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, sys, yaml
+          fehler = 0
+          dateien = sorted(pathlib.Path(".").glob(".github/workflows/*.yml")) \
+              + sorted(pathlib.Path(".").glob("*/action.yml"))
+          for f in dateien:
+              try:
+                  yaml.safe_load(f.read_text(encoding="utf-8"))
+                  print(f"  ok  {f}")
+              except Exception as e:
+                  print(f"::error file={f}::{e}")
+                  fehler = 1
+          sys.exit(fehler)
+          PY
+
+      - name: Die Action zeigt auf ihr Skript
+        run: |
+          set -euo pipefail
+          test -x report-maintenance/report-maintenance.sh \
+            || { echo "::error::report-maintenance/report-maintenance.sh fehlt oder ist nicht ausfuehrbar."; exit 1; }
+          bash -n report-maintenance/report-maintenance.sh
+
+      - name: shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck -S warning report-maintenance/report-maintenance.sh tests/report-maintenance.sh
+
+      - name: Wartungsmeldung meldet das Richtige
+        run: tests/report-maintenance.sh
