@@ -165,6 +165,11 @@ in jedes Projekt einbauen.
   („Routinepflege: 7 Komponenten aktualisiert"). Transitive Pakete bleiben
   draussen.
 
+Gemeldet werden nur **Versionsspruenge**. Ein neu hinzugekommenes Paket ist
+keine Pflege, sondern ein Feature — sonst meldete der erste Release nach „wir
+bauen Capacitor ein" dem Kunden 19 aktualisierte Komponenten, von denen keine
+einzige aktualisiert wurde.
+
 Verglichen wird gegen den **vorherigen Release-Tag**. Ein Re-Deploy derselben
 Version trifft ueber `source_ref` auf dasselbe Ereignis (kein Duplikat); ein
 Rollback oder der Re-Deploy eines aelteren Tags meldet nichts.

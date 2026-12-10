@@ -18,7 +18,8 @@
 #      sind Saetze in Kundensprache, kein Dependabot-Betreff.
 #   2. Der Stand (Inventar) geht immer raus, mit kleingeschriebenen Namen.
 #   3. `source_ref` bleibt ueber Wiederholungen desselben Deploys gleich.
-#   4. Ohne Versionsaenderung entsteht kein Ereignis.
+#   4. Ohne Versionsaenderung entsteht kein Ereignis — auch nicht fuer ein
+#      neu hinzugekommenes Paket.
 #   5. Ein Fehler des Eingangs beendet das Skript trotzdem mit 0.
 #   6. Ohne Secrets passiert nichts — und der Token steht in keiner Ausgabe.
 #   7. Passt die Zuordnung ueber das Repository nicht, wird die Live-Adresse
@@ -297,6 +298,25 @@ if [ -n "$(stacks "$WORK/nochange.jsonl")" ]; then
   ok "der Stand ging trotzdem raus (das Inventar darf nicht veralten)"
 else
   bad "kein Stand gemeldet"
+fi
+
+# Ein NEU hinzugekommenes Paket ist keine Pflege, sondern ein Feature — es
+# wurde nichts aktualisiert. Sonst meldete der erste Release nach "wir bauen
+# Capacitor ein" dem Kunden 19 aktualisierte Komponenten, von denen keine
+# einzige aktualisiert wurde.
+echo "     … und ein neu hinzugekommenes Paket ist keine Pflege"
+start_stub ok "$WORK/added.jsonl" || exit 1
+cp -R "$WORK/cms" "$WORK/added"
+(cd "$WORK/added" \
+  && jq '.dependencies += {"dompurify": "^3.2.0"}' package.json > p.tmp && mv p.tmp package.json \
+  && jq '.packages += {"node_modules/dompurify": {"version": "3.2.7"}}' package-lock.json > l.tmp && mv l.tmp package-lock.json \
+  && git add -A && git commit -qm "feat: Inhalte bereinigen" && git tag v1.2.0) >/dev/null
+run_report "$WORK/added" DEPLOY_VERSION=v1.2.0
+[ "$RC" -eq 0 ] || bad "das Skript endete mit $RC"
+if [ -z "$(events "$WORK/added.jsonl")" ]; then
+  ok "kein Ereignis fuer ein neues Paket"
+else
+  bad "ein neues Paket wurde als Aktualisierung gemeldet: $(events "$WORK/added.jsonl" | jq -r '.title' | tr '\n' ' ')"
 fi
 
 # ── 5: der Eingang antwortet mit einem Fehler ───────────────────────────────
